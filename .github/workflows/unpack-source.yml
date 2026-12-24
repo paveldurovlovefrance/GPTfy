@@ -27,8 +27,9 @@ jobs:
         run: |
           mkdir -p project
           unzip -q Geodify-Android-Source.zip -d project
+          cp project/geodeify.json project/mod.json
           test -f project/CMakeLists.txt
-          test -f project/geodeify.json
+          test -f project/mod.json
 
       - name: Build Geode mod
         uses: geode-sdk/build-geode-mod@main
