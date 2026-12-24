@@ -1,0 +1,54 @@
+name: Build Geodify for Android
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Geodify-Android-Source.zip'
+      - '.github/workflows/unpack-source.yml'
+
+jobs:
+  build:
+    name: ${{ matrix.config.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - name: Android ARM32
+            target: Android32
+          - name: Android ARM64
+            target: Android64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract Geodify source
+        run: |
+          mkdir -p project
+          unzip -q Geodify-Android-Source.zip -d project
+          test -f project/CMakeLists.txt
+          test -f project/geodeify.json
+
+      - name: Build Geode mod
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          path: project
+          sdk: given
+          bindings: geode-sdk/bindings
+          bindings-ref: main
+          combine: true
+          target: ${{ matrix.config.target }}
+
+  package:
+    name: Package Android build
+    runs-on: ubuntu-latest
+    needs: [build]
+    steps:
+      - uses: geode-sdk/build-geode-mod/combine@main
+        id: combine
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Geodify-Android
+          path: ${{ steps.combine.outputs.build-output }}
