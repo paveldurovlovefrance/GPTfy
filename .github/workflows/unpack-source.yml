@@ -23,16 +23,33 @@ jobs:
             target: Android64
 
     steps:
-      - name: Checkout this repository
+      - name: Checkout workflow repository
         uses: actions/checkout@v4
 
-      - name: Extract Geodify source
+      - name: Extract and verify Geodify source
+        shell: bash
         run: |
+          set -euo pipefail
+          test -f Geodify-Android-Source.zip
+          rm -rf project
           mkdir -p project
           unzip -q Geodify-Android-Source.zip -d project
-          cp project/geodeify.json project/mod.json
           test -f project/CMakeLists.txt
-          test -f project/mod.json
+          test -f project/geodeify.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifest = json.loads(
+              Path("project/geodeify.json").read_text(encoding="utf-8")
+          )
+          assert manifest.get("id") == "omgrod.geodify", "Unexpected mod ID"
+          assert manifest.get("geode") == "6.0.0", "Expected Geode 6.0.0 manifest"
+          assert manifest.get("gd", {}).get("android") == "2.2091", (
+              "Expected Geometry Dash Android 2.2091"
+          )
+          print("Source archive and target versions verified")
+          PY
 
       - name: Checkout Alpha's Geode Utils headers
         uses: actions/checkout@v4
@@ -42,21 +59,22 @@ jobs:
           path: project/vendor/alphalaneous.alphas_geode_utils
           fetch-depth: 1
 
-      - name: Verify dependency header
+      - name: Verify dependency and add its include directory
+        shell: bash
         run: |
+          set -euo pipefail
           test -f project/vendor/alphalaneous.alphas_geode_utils/include/ObjectModify.hpp
+          cat >> project/CMakeLists.txt <<'CMAKE'
 
-      - name: Add Alpha's Geode Utils include path
-        run: |
-          echo 'target_include_directories(Geodify PRIVATE "${CMAKE_SOURCE_DIR}/vendor")' >> project/CMakeLists.txt
+          # Include the vendored Alpha's Geode Utils headers.
+          target_include_directories(Geodify PRIVATE "${CMAKE_SOURCE_DIR}/vendor")
+          CMAKE
 
       - name: Build Geode mod
         uses: geode-sdk/build-geode-mod@main
         with:
           path: project
-          sdk: latest
-          bindings: geode-sdk/bindings
-          bindings-ref: main
+          sdk: '6.0.0'
           combine: true
           target: ${{ matrix.config.target }}
 
@@ -66,10 +84,12 @@ jobs:
     needs: [build]
 
     steps:
-      - uses: geode-sdk/build-geode-mod/combine@main
+      - name: Combine Android builds
+        uses: geode-sdk/build-geode-mod/combine@main
         id: combine
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload combined Geodify package
+        uses: actions/upload-artifact@v7
         with:
           name: Geodify-Android
           path: ${{ steps.combine.outputs.build-output }}
